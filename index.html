@@ -1,0 +1,1953 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FlyOver Bhopal — A Cinematic Tour</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #141926;
+    font-family: "Georgia", "Times New Roman", serif;
+    color: #f6f2ea;
+  }
+  canvas { display: block; width: 100%; height: 100%; }
+
+  /* Minimal Discreet Time Slider Only */
+  .time-hud {
+    position: fixed; bottom: 18px; right: 20px;
+    display: flex; align-items: center; gap: 9px;
+    background: rgba(16, 20, 30, 0.42);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 245, 225, 0.14);
+    border-radius: 999px;
+    padding: 6px 13px;
+    box-shadow: 0 6px 22px rgba(0, 0, 0, 0.22);
+    z-index: 10;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  .play-btn {
+    width: 24px; height: 24px; border-radius: 50%;
+    border: 1px solid rgba(255, 245, 225, 0.22);
+    background: rgba(255, 255, 255, 0.08);
+    color: #f6f2ea; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 10px; transition: background 0.2s;
+  }
+  .play-btn:hover { background: rgba(255, 255, 255, 0.2); }
+  input[type="range"] {
+    width: 112px; accent-color: #ebc27a; cursor: pointer; height: 3px;
+  }
+  .clock {
+    font-variant-numeric: tabular-nums;
+    font-size: 12px; font-weight: 600; min-width: 38px; text-align: right;
+    color: #f4d59a; letter-spacing: 0.3px;
+  }
+
+  /* Elegant Cinematic Landmark Caption */
+  .landmark-caption {
+    position: fixed; bottom: 54px; left: 42px;
+    pointer-events: none; z-index: 12;
+    opacity: 0; transform: translateY(10px);
+    transition: opacity 0.9s ease, transform 0.9s ease;
+    text-shadow: 0 2px 18px rgba(0, 0, 0, 0.55);
+  }
+  .landmark-caption.visible {
+    opacity: 1; transform: translateY(0);
+  }
+  .landmark-caption .lm-kicker {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-size: 10px; font-weight: 600; letter-spacing: 2.4px;
+    text-transform: uppercase; color: #ebc27a; margin-bottom: 4px;
+  }
+  .landmark-caption .lm-name {
+    font-size: 28px; font-weight: 400; letter-spacing: 0.4px;
+    color: #fbf7ef; line-height: 1.15;
+  }
+  .landmark-caption .lm-sub {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-size: 13px; font-weight: 300; letter-spacing: 0.3px;
+    color: rgba(248, 242, 232, 0.84); margin-top: 5px;
+    max-width: 360px;
+  }
+
+  /* Contextual Lake Approach Hint (only when flying low over water) */
+  .approach-hint {
+    position: fixed; bottom: 64px; left: 50%; transform: translateX(-50%);
+    background: rgba(16, 20, 30, 0.55);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 999px; padding: 6px 16px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-size: 11.5px; text-align: center; pointer-events: none; z-index: 11;
+    opacity: 0; transition: opacity 0.3s;
+  }
+  .approach-hint.visible { opacity: 1; }
+  .hint-ok { color: #95e8af; font-weight: 600; }
+  .hint-warn { color: #f59c82; font-weight: 600; }
+
+  /* Contextual Splash Restart (only if splashed) */
+  .splash-banner {
+    position: fixed; top: 45%; left: 50%; transform: translate(-50%, -50%);
+    background: rgba(16, 20, 30, 0.72);
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(235, 194, 122, 0.3);
+    border-radius: 16px; padding: 20px 30px;
+    text-align: center; z-index: 15; display: none;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  .splash-banner.visible { display: block; }
+  .splash-banner h2 { font-family: "Georgia", serif; font-size: 22px; font-weight: 400; color: #fbf7ef; margin-bottom: 6px; }
+  .splash-banner p { font-size: 12.5px; color: rgba(246, 242, 234, 0.8); margin-bottom: 14px; }
+  .splash-banner button {
+    pointer-events: auto; padding: 7px 18px; border-radius: 999px; border: none;
+    background: #ebc27a; color: #181c26; font-weight: 600; cursor: pointer; font-size: 12px;
+  }
+</style>
+</head>
+<body>
+<canvas id="glcanvas"></canvas>
+
+<div class="time-hud">
+  <button class="play-btn" id="playBtn" title="Play / Pause Time">&#9654;</button>
+  <input type="range" id="timeSlider" min="5" max="24" step="0.02" value="17.15">
+  <div class="clock" id="clockText">17:09</div>
+</div>
+
+<div class="landmark-caption" id="landmarkCaption">
+  <div class="lm-kicker" id="lmKicker">Bhopal</div>
+  <div class="lm-name" id="lmName">Upper Lake</div>
+  <div class="lm-sub" id="lmSub">Bhojtal — the shimmering 11th-century heart of the city.</div>
+</div>
+
+<div class="approach-hint" id="approachHint"></div>
+
+<div class="splash-banner" id="splashBanner">
+  <h2>Splash</h2>
+  <p>Too steep or fast for a lake landing. Press R or Up to launch, or T for the tour.</p>
+  <button id="restartBtn">Launch Again</button>
+</div>
+
+<script>
+(() => {
+"use strict";
+
+// ============================================================================
+// 1. CANVAS & WEBGL2 INIT
+// ============================================================================
+const canvas = document.getElementById("glcanvas");
+const gl = canvas.getContext("webgl2", { antialias: true, powerPreference: "high-performance" });
+if (!gl) {
+  alert("WebGL2 is required to run FlyOver Bhopal.");
+  return;
+}
+
+let viewWidth = 1, viewHeight = 1, dpr = 1;
+let reflectionFBO = null, reflectionTex = null, reflectionDepth = null;
+let reflWidth = 512, reflHeight = 512;
+
+function resize() {
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  viewWidth = Math.max(1, Math.floor(window.innerWidth * dpr));
+  viewHeight = Math.max(1, Math.floor(window.innerHeight * dpr));
+  canvas.width = viewWidth;
+  canvas.height = viewHeight;
+  setupReflectionFBO();
+}
+
+function setupReflectionFBO() {
+  reflWidth = Math.max(256, Math.floor(viewWidth * 0.5));
+  reflHeight = Math.max(256, Math.floor(viewHeight * 0.5));
+  if (reflectionFBO) {
+    gl.deleteFramebuffer(reflectionFBO);
+    gl.deleteTexture(reflectionTex);
+    gl.deleteRenderbuffer(reflectionDepth);
+  }
+  reflectionTex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, reflectionTex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, reflWidth, reflHeight, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+  reflectionDepth = gl.createRenderbuffer();
+  gl.bindRenderbuffer(gl.RENDERBUFFER, reflectionDepth);
+  gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, reflWidth, reflHeight);
+
+  reflectionFBO = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, reflectionFBO);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, reflectionTex, 0);
+  gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, reflectionDepth);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+}
+window.addEventListener("resize", resize);
+
+// ============================================================================
+// 2. MATRIX, VECTOR & SPLINE MATH
+// ============================================================================
+const Mat4 = {
+  create() {
+    const m = new Float32Array(16);
+    m[0] = m[5] = m[10] = m[15] = 1;
+    return m;
+  },
+  identity(out) {
+    out.fill(0); out[0] = out[5] = out[10] = out[15] = 1;
+    return out;
+  },
+  perspective(out, fovy, aspect, near, far) {
+    const f = 1.0 / Math.tan(fovy * 0.5), nf = 1 / (near - far);
+    out.fill(0);
+    out[0] = f / aspect;
+    out[5] = f;
+    out[10] = (far + near) * nf;
+    out[11] = -1;
+    out[14] = (2 * far * near) * nf;
+    return out;
+  },
+  lookAt(out, eye, center, up) {
+    let zx = eye[0]-center[0], zy = eye[1]-center[1], zz = eye[2]-center[2];
+    let len = Math.hypot(zx, zy, zz) || 1;
+    zx /= len; zy /= len; zz /= len;
+    let xx = up[1]*zz - up[2]*zy, xy = up[2]*zx - up[0]*zz, xz = up[0]*zy - up[1]*zx;
+    len = Math.hypot(xx, xy, xz);
+    if (len < 1e-6) { xx = 1; xy = 0; xz = 0; } else { xx /= len; xy /= len; xz /= len; }
+    const yx = zy*xz - zz*xy, yy = zz*xx - zx*xz, yz = zx*xy - zy*xx;
+    out[0]=xx; out[1]=yx; out[2]=zx; out[3]=0;
+    out[4]=xy; out[5]=yy; out[6]=zy; out[7]=0;
+    out[8]=xz; out[9]=yz; out[10]=zz; out[11]=0;
+    out[12]=-(xx*eye[0]+xy*eye[1]+xz*eye[2]);
+    out[13]=-(yx*eye[0]+yy*eye[1]+yz*eye[2]);
+    out[14]=-(zx*eye[0]+zy*eye[1]+zz*eye[2]);
+    out[15]=1;
+    return out;
+  },
+  fromTRS(out, tx, ty, tz, rx, ry, rz, sx, sy, sz) {
+    const cx = Math.cos(rx), sxr = Math.sin(rx);
+    const cy = Math.cos(ry), syr = Math.sin(ry);
+    const cz = Math.cos(rz), szr = Math.sin(rz);
+    const m00 = (cy*cz + syr*sxr*szr) * sx;
+    const m01 = (cx*szr) * sx;
+    const m02 = (-syr*cz + cy*sxr*szr) * sx;
+    const m10 = (-cy*szr + syr*sxr*cz) * sy;
+    const m11 = (cx*cz) * sy;
+    const m12 = (syr*szr + cy*sxr*cz) * sy;
+    const m20 = (syr*cx) * sz;
+    const m21 = (-sxr) * sz;
+    const m22 = (cy*cx) * sz;
+    out[0]=m00; out[1]=m01; out[2]=m02; out[3]=0;
+    out[4]=m10; out[5]=m11; out[6]=m12; out[7]=0;
+    out[8]=m20; out[9]=m21; out[10]=m22; out[11]=0;
+    out[12]=tx; out[13]=ty; out[14]=tz; out[15]=1;
+    return out;
+  }
+};
+
+function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+function lerp(a, b, t) { return a + (b - a) * t; }
+function lerpAngle(a, b, t) {
+  let d = (b - a) % (Math.PI * 2);
+  if (d > Math.PI) d -= Math.PI * 2;
+  if (d < -Math.PI) d += Math.PI * 2;
+  return a + d * t;
+}
+function smoothstep(a, b, x) { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
+function lerpColor(c1, c2, t) {
+  return [lerp(c1[0], c2[0], t), lerp(c1[1], c2[1], t), lerp(c1[2], c2[2], t)];
+}
+function hash2(x, y) {
+  const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+  return s - Math.floor(s);
+}
+function noise2(x, y) {
+  const ix = Math.floor(x), iy = Math.floor(y);
+  const fx = x - ix, fy = y - iy;
+  const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+  return lerp(lerp(hash2(ix, iy), hash2(ix + 1, iy), ux), lerp(hash2(ix, iy + 1), hash2(ix + 1, iy + 1), ux), uy);
+}
+function fbm(x, y, octaves = 4) {
+  let v = 0, amp = 0.5, freq = 1;
+  for (let i = 0; i < octaves; i++) {
+    v += amp * noise2(x * freq, y * freq);
+    freq *= 2.03; amp *= 0.5;
+  }
+  return v;
+}
+
+// Closed Catmull-Rom spline evaluator
+function sampleSpline(pts, u) {
+  const n = pts.length;
+  const wrapped = ((u % n) + n) % n;
+  const i1 = Math.floor(wrapped);
+  const t = wrapped - i1;
+  const i0 = (i1 - 1 + n) % n;
+  const i2 = (i1 + 1) % n;
+  const i3 = (i1 + 2) % n;
+  const t2 = t * t, t3 = t2 * t;
+  const out = [0, 0, 0];
+  for (let k = 0; k < 3; k++) {
+    const p0 = pts[i0][k], p1 = pts[i1][k], p2 = pts[i2][k], p3 = pts[i3][k];
+    out[k] = 0.5 * (
+      (2 * p1) +
+      (-p0 + p2) * t +
+      (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 +
+      (-p0 + 3 * p1 - 3 * p2 + p3) * t3
+    );
+  }
+  return out;
+}
+
+// ============================================================================
+// 3. SHADER COMPILER & PROGRAMS
+// ============================================================================
+function compileShader(type, src) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src);
+  gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+    console.error("Shader compile error:", gl.getShaderInfoLog(s), "\n", src);
+    throw new Error(gl.getShaderInfoLog(s));
+  }
+  return s;
+}
+function createProgram(vsSrc, fsSrc) {
+  const p = gl.createProgram();
+  gl.attachShader(p, compileShader(gl.VERTEX_SHADER, vsSrc));
+  gl.attachShader(p, compileShader(gl.FRAGMENT_SHADER, fsSrc));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+    console.error("Program link error:", gl.getProgramInfoLog(p));
+    throw new Error(gl.getProgramInfoLog(p));
+  }
+  const u = {};
+  const count = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for (let i = 0; i < count; i++) {
+    const info = gl.getActiveUniform(p, i);
+    u[info.name] = gl.getUniformLocation(p, info.name);
+  }
+  p.u = u;
+  return p;
+}
+
+// --- Program 1: Sky Dome ---
+const skyProg = createProgram(`#version 300 es
+precision highp float;
+layout(location=0) in vec3 aPos;
+uniform mat4 uProj;
+uniform mat4 uViewNoTrans;
+out vec3 vDir;
+void main() {
+  vDir = aPos;
+  vec4 p = uProj * uViewNoTrans * vec4(aPos, 1.0);
+  gl_Position = p.xyww;
+}`, `#version 300 es
+precision highp float;
+in vec3 vDir;
+uniform vec3 uSkyZenith;
+uniform vec3 uSkyHorizon;
+uniform vec3 uSunDir;
+uniform vec3 uSunColor;
+uniform float uSunVis;
+uniform vec3 uMoonDir;
+uniform float uNightFactor;
+uniform float uTime;
+out vec4 fragColor;
+
+float hash3(vec3 p) {
+  p = fract(p * vec3(443.897, 441.423, 437.195));
+  p += dot(p, p.yzx + 19.19);
+  return fract((p.x + p.y) * p.z);
+}
+
+void main() {
+  vec3 dir = normalize(vDir);
+  float h = clamp(dir.y, 0.0, 1.0);
+  vec3 col = mix(uSkyHorizon, uSkyZenith, pow(h, 0.52));
+
+  // Soft atmospheric sun halo & disc
+  float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
+  col += uSunColor * pow(sunDot, 7.0) * 0.36 * uSunVis;
+  col += uSunColor * smoothstep(0.9968, 0.9993, sunDot) * 1.35 * uSunVis;
+
+  if (uNightFactor > 0.05) {
+    vec3 mDir = normalize(uMoonDir);
+    float mDot = dot(dir, mDir);
+    float moonDisc = smoothstep(0.9975, 0.9985, mDot);
+    float crescent = smoothstep(0.9968, 0.9983, dot(dir, normalize(mDir + vec3(0.022, 0.014, 0.0))));
+    float moonMask = clamp(moonDisc - crescent * 0.85, 0.0, 1.0);
+    col += vec3(0.95, 0.96, 1.0) * moonMask * uNightFactor * 1.15;
+    col += vec3(0.35, 0.45, 0.65) * pow(max(mDot, 0.0), 48.0) * 0.35 * uNightFactor;
+
+    if (dir.y > 0.04) {
+      vec3 grid = floor(dir * 260.0);
+      float r = hash3(grid);
+      if (r > 0.991) {
+        vec3 cellCenter = normalize(grid + 0.5);
+        float d = length(dir - cellCenter) * 260.0;
+        float twinkle = 0.65 + 0.35 * sin(uTime * 2.5 + r * 120.0);
+        float star = smoothstep(0.42, 0.05, d) * twinkle * smoothstep(0.04, 0.25, dir.y);
+        col += vec3(0.9, 0.94, 1.0) * star * uNightFactor * 1.1;
+      }
+    }
+  }
+  fragColor = vec4(col, 1.0);
+}`);
+
+// --- Program 2: Standard Static / Dynamic Mesh ---
+const meshProg = createProgram(`#version 300 es
+precision highp float;
+layout(location=0) in vec3 aPos;
+layout(location=1) in vec3 aNormal;
+layout(location=2) in vec3 aColor;
+layout(location=3) in float aEmissive;
+
+uniform mat4 uProj;
+uniform mat4 uView;
+uniform mat4 uModel;
+uniform mat4 uNormalMat;
+
+out vec3 vWorldPos;
+out vec3 vNormal;
+out vec3 vColor;
+out float vEmissive;
+
+void main() {
+  vec4 wp = uModel * vec4(aPos, 1.0);
+  vWorldPos = wp.xyz;
+  vNormal = normalize((uNormalMat * vec4(aNormal, 0.0)).xyz);
+  vColor = aColor;
+  vEmissive = aEmissive;
+  gl_Position = uProj * uView * wp;
+}`, `#version 300 es
+precision highp float;
+in vec3 vWorldPos;
+in vec3 vNormal;
+in vec3 vColor;
+in float vEmissive;
+
+uniform vec3 uSunDir;
+uniform vec3 uSunColor;
+uniform vec3 uAmbientSky;
+uniform vec3 uAmbientGround;
+uniform vec3 uFogColor;
+uniform float uFogDensity;
+uniform vec3 uCamPos;
+uniform float uNightFactor;
+uniform float uClipAboveZero;
+uniform float uEmissiveBoost;
+
+out vec4 fragColor;
+
+void main() {
+  if (uClipAboveZero > 0.5 && vWorldPos.y < -0.08) discard;
+
+  vec3 N = normalize(vNormal);
+  vec3 L = normalize(uSunDir);
+  float ndotl = max(dot(N, L), 0.0);
+  float hemi = 0.5 + 0.5 * N.y;
+  vec3 ambient = mix(uAmbientGround, uAmbientSky, hemi);
+
+  // Soft wrap diffuse for gentle painterly shading
+  float wrap = max((dot(N, L) + 0.32) / 1.32, 0.0);
+  vec3 lit = vColor * (ambient + uSunColor * (ndotl * 0.78 + wrap * 0.24));
+
+  // Emissive (lamps, headlights, architectural uplight at night)
+  float em = vEmissive * uEmissiveBoost;
+  lit += vColor * em * 1.55;
+
+  // Soft distance & height-tinted haze
+  float dist = length(vWorldPos - uCamPos);
+  float fog = 1.0 - exp(-pow(dist * uFogDensity, 1.45));
+  fog = clamp(fog, 0.0, 1.0);
+  vec3 finalCol = mix(lit, uFogColor, fog);
+
+  fragColor = vec4(finalCol, 1.0);
+}`);
+
+// --- Program 3: Instanced Buildings, Trees & Street Lamps ---
+const instProg = createProgram(`#version 300 es
+precision highp float;
+layout(location=0) in vec3 aPos;
+layout(location=1) in vec3 aNormal;
+layout(location=2) in vec3 aColor;
+layout(location=3) in float aType;
+
+layout(location=4) in vec4 iPosYaw;
+layout(location=5) in vec3 iScale;
+layout(location=6) in vec3 iColor;
+layout(location=7) in float iSeed;
+
+uniform mat4 uProj;
+uniform mat4 uView;
+
+out vec3 vWorldPos;
+out vec3 vLocalPos;
+out vec3 vNormal;
+out vec3 vColor;
+out float vType;
+out float vSeed;
+
+void main() {
+  float c = cos(iPosYaw.w), s = sin(iPosYaw.w);
+  vec3 p = aPos * iScale;
+  vec3 rp = vec3(p.x * c + p.z * s, p.y, -p.x * s + p.z * c);
+  vec3 wp = rp + iPosYaw.xyz;
+
+  vec3 n = aNormal / max(iScale, vec3(0.001));
+  vec3 rn = normalize(vec3(n.x * c + n.z * s, n.y, -n.x * s + n.z * c));
+
+  vWorldPos = wp;
+  vLocalPos = aPos;
+  vNormal = rn;
+  vColor = (aType < 0.5) ? iColor * aColor : aColor * mix(vec3(1.0), iColor, 0.25);
+  vType = aType;
+  vSeed = iSeed;
+
+  gl_Position = uProj * uView * vec4(wp, 1.0);
+}`, `#version 300 es
+precision highp float;
+in vec3 vWorldPos;
+in vec3 vLocalPos;
+in vec3 vNormal;
+in vec3 vColor;
+in float vType;
+in float vSeed;
+
+uniform vec3 uSunDir;
+uniform vec3 uSunColor;
+uniform vec3 uAmbientSky;
+uniform vec3 uAmbientGround;
+uniform vec3 uFogColor;
+uniform float uFogDensity;
+uniform vec3 uCamPos;
+uniform float uTimeOfDay;
+uniform float uNightFactor;
+uniform float uClipAboveZero;
+uniform float uIsBuilding;
+
+out vec4 fragColor;
+
+void main() {
+  if (uClipAboveZero > 0.5 && vWorldPos.y < -0.08) discard;
+
+  vec3 N = normalize(vNormal);
+  vec3 L = normalize(uSunDir);
+  float ndotl = max(dot(N, L), 0.0);
+  float hemi = 0.5 + 0.5 * N.y;
+  vec3 ambient = mix(uAmbientGround, uAmbientSky, hemi);
+  float wrap = max((dot(N, L) + 0.3) / 1.3, 0.0);
+  vec3 lit = vColor * (ambient + uSunColor * (ndotl * 0.78 + wrap * 0.22));
+
+  // Procedural windows on building walls
+  if (uIsBuilding > 0.5 && vType < 0.5 && abs(N.y) < 0.3) {
+    float u = (abs(N.x) > 0.5) ? (vLocalPos.z + 0.5) : (vLocalPos.x + 0.5);
+    float v = vLocalPos.y;
+    vec2 cell = vec2(u * 3.0, v * 3.0);
+    vec2 f = fract(cell);
+    vec2 cid = floor(cell);
+    if (cid.y >= 0.0 && cid.y < 3.0 && v > 0.12 && v < 0.9) {
+      float winMask = step(0.24, f.x) * step(f.x, 0.76) * step(0.25, f.y) * step(f.y, 0.78);
+      if (winMask > 0.5) {
+        float winHash = fract(sin(dot(cid, vec2(12.9898, 78.233)) + vSeed * 43.1) * 43758.5453);
+        float onTime = 18.55 + (vSeed * 0.65 + winHash * 0.35) * 1.4;
+        float offTime = 5.5 + (vSeed * 0.4 + winHash * 0.4) * 0.9;
+        float isOn = 0.0;
+        if (uTimeOfDay >= 18.0) {
+          isOn = smoothstep(onTime - 0.15, onTime + 0.15, uTimeOfDay);
+        } else if (uTimeOfDay < 7.0) {
+          isOn = 1.0 - smoothstep(offTime - 0.15, offTime + 0.15, uTimeOfDay);
+        }
+        vec3 darkWin = vec3(0.18, 0.21, 0.26);
+        vec3 warmWin = mix(vec3(1.0, 0.82, 0.46), vec3(1.0, 0.92, 0.70), winHash);
+        lit = mix(darkWin, warmWin * 1.45, isOn);
+      }
+    }
+  }
+
+  // Street lamp glowing head
+  if (vType > 1.5) {
+    lit = mix(lit, vec3(1.0, 0.86, 0.50) * 2.1, uNightFactor);
+  }
+
+  float dist = length(vWorldPos - uCamPos);
+  float fog = clamp(1.0 - exp(-pow(dist * uFogDensity, 1.45)), 0.0, 1.0);
+  fragColor = vec4(mix(lit, uFogColor, fog), 1.0);
+}`);
+
+// --- Program 4: Planar-Reflected Ripple Water ---
+const waterProg = createProgram(`#version 300 es
+precision highp float;
+layout(location=0) in vec3 aPos;
+uniform mat4 uProj;
+uniform mat4 uView;
+uniform float uTime;
+
+out vec3 vWorldPos;
+out vec4 vClipPos;
+
+void main() {
+  vec3 p = aPos;
+  p.y += sin(p.x * 0.18 + uTime * 1.3) * 0.055 + cos(p.z * 0.22 - uTime * 1.05) * 0.045;
+  vWorldPos = p;
+  vClipPos = uProj * uView * vec4(p, 1.0);
+  gl_Position = vClipPos;
+}`, `#version 300 es
+precision highp float;
+in vec3 vWorldPos;
+in vec4 vClipPos;
+
+uniform sampler2D uReflectionTex;
+uniform vec3 uCamPos;
+uniform vec3 uSunDir;
+uniform vec3 uSunColor;
+uniform vec3 uMoonDir;
+uniform float uNightFactor;
+uniform vec3 uWaterDeep;
+uniform vec3 uWaterShallow;
+uniform vec3 uFogColor;
+uniform float uFogDensity;
+uniform float uTime;
+uniform vec4 uWakeRings[6];
+
+out vec4 fragColor;
+
+void main() {
+  vec2 ndc = (vClipPos.xy / vClipPos.w) * 0.5 + 0.5;
+  vec2 p = vWorldPos.xz;
+  float w1 = sin(p.x * 0.55 + uTime * 1.6) * cos(p.y * 0.45 - uTime * 1.2);
+  float w2 = sin(p.x * 1.15 - p.y * 0.85 + uTime * 2.2);
+  float w3 = cos(p.x * 0.35 + p.y * 1.35 - uTime * 1.5);
+  vec2 ripple = vec2(w1 * 0.45 + w2 * 0.35, w2 * 0.3 + w3 * 0.45);
+
+  float wakeFoam = 0.0;
+  for (int i = 0; i < 6; i++) {
+    vec4 r = uWakeRings[i];
+    if (r.w > 0.01) {
+      float age = uTime - r.z;
+      if (age > 0.0 && age < 4.0) {
+        float distR = length(p - r.xy);
+        float radius = age * 7.5;
+        float band = exp(-pow((distR - radius) * 0.85, 2.0));
+        float fade = (1.0 - age / 4.0) * r.w;
+        vec2 dirR = normalize(p - r.xy + vec2(0.001));
+        ripple += dirR * sin((distR - radius) * 3.0) * band * fade * 2.5;
+        wakeFoam += band * fade * 0.55;
+      }
+    }
+  }
+
+  vec3 N = normalize(vec3(ripple.x * 0.04, 1.0, ripple.y * 0.04));
+  vec3 V = normalize(uCamPos - vWorldPos);
+
+  vec2 reflUV = clamp(vec2(ndc.x, 1.0 - ndc.y) + vec2(N.x, N.z) * 0.13, vec2(0.002), vec2(0.998));
+  vec3 reflCol = texture(uReflectionTex, reflUV).rgb;
+
+  float cosTheta = clamp(dot(V, N), 0.0, 1.0);
+  float fresnel = 0.08 + 0.88 * pow(1.0 - cosTheta, 3.4);
+
+  vec3 baseWater = mix(uWaterDeep, uWaterShallow, 0.25 + 0.25 * w1);
+  vec3 col = mix(baseWater, reflCol, fresnel);
+
+  vec3 L = normalize(uSunDir);
+  vec3 H = normalize(L + V);
+  float spec = pow(max(dot(N, H), 0.0), 130.0);
+  col += uSunColor * spec * 1.3 * (1.0 - uNightFactor * 0.85);
+
+  if (uNightFactor > 0.05) {
+    vec3 ML = normalize(uMoonDir);
+    vec3 MH = normalize(ML + V);
+    float mSpec = pow(max(dot(N, MH), 0.0), 110.0);
+    col += vec3(0.75, 0.85, 1.0) * mSpec * 0.85 * uNightFactor;
+  }
+
+  col = mix(col, vec3(0.90, 0.96, 1.0), clamp(wakeFoam, 0.0, 0.8));
+
+  float dist = length(vWorldPos - uCamPos);
+  float fog = clamp(1.0 - exp(-pow(dist * uFogDensity, 1.45)), 0.0, 1.0);
+  fragColor = vec4(mix(col, uFogColor, fog), 1.0);
+}`);
+
+// ============================================================================
+// 4. GEOMETRY BUILDER HELPERS
+// ============================================================================
+function createMesh(positions, normals, colors, indices, emissives = null) {
+  const vao = gl.createVertexArray();
+  gl.bindVertexArray(vao);
+
+  const bindBuf = (loc, data, size) => {
+    const b = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, b);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0);
+  };
+  bindBuf(0, positions, 3);
+  bindBuf(1, normals, 3);
+  bindBuf(2, colors, 3);
+  if (emissives) {
+    bindBuf(3, emissives, 1);
+  } else {
+    gl.disableVertexAttribArray(3);
+    gl.vertexAttrib1f(3, 0.0);
+  }
+
+  const idxBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idxBuf);
+  const useUint32 = positions.length / 3 > 65535;
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, useUint32 ? new Uint32Array(indices) : new Uint16Array(indices), gl.STATIC_DRAW);
+
+  gl.bindVertexArray(null);
+  return { vao, count: indices.length, type: useUint32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT };
+}
+
+class MeshBuilder {
+  constructor() {
+    this.pos = []; this.norm = []; this.col = []; this.em = []; this.idx = [];
+  }
+  addTri(a, b, c, color, em = 0) {
+    const base = this.pos.length / 3;
+    const ux = b[0]-a[0], uy = b[1]-a[1], uz = b[2]-a[2];
+    const vx = c[0]-a[0], vy = c[1]-a[1], vz = c[2]-a[2];
+    let nx = uy*vz - uz*vy, ny = uz*vx - ux*vz, nz = ux*vy - uy*vx;
+    const l = Math.hypot(nx, ny, nz) || 1;
+    nx /= l; ny /= l; nz /= l;
+    for (const p of [a, b, c]) {
+      this.pos.push(p[0], p[1], p[2]);
+      this.norm.push(nx, ny, nz);
+      this.col.push(color[0], color[1], color[2]);
+      this.em.push(em);
+    }
+    this.idx.push(base, base + 1, base + 2);
+  }
+  addQuad(a, b, c, d, color, em = 0) {
+    this.addTri(a, b, c, color, em);
+    this.addTri(a, c, d, color, em);
+  }
+  addBox(cx, cy, cz, sx, sy, sz, color, em = 0, yaw = 0) {
+    const hx = sx * 0.5, hy = sy * 0.5, hz = sz * 0.5;
+    const cyaw = Math.cos(yaw), syaw = Math.sin(yaw);
+    const pt = (x, y, z) => [cx + x*cyaw + z*syaw, cy + y, cz - x*syaw + z*cyaw];
+    const p000 = pt(-hx, -hy, -hz), p100 = pt(hx, -hy, -hz), p110 = pt(hx, hy, -hz), p010 = pt(-hx, hy, -hz);
+    const p001 = pt(-hx, -hy, hz),  p101 = pt(hx, -hy, hz),  p111 = pt(hx, hy, hz),  p011 = pt(-hx, hy, hz);
+    this.addQuad(p001, p101, p111, p011, color, em);
+    this.addQuad(p100, p000, p010, p110, color, em);
+    this.addQuad(p101, p100, p110, p111, color, em);
+    this.addQuad(p000, p001, p011, p010, color, em);
+    this.addQuad(p011, p111, p110, p010, color, em);
+    this.addQuad(p000, p100, p101, p001, color, em);
+  }
+  addPrism(cx, cy, cz, rBottom, rTop, h, sides, color, em = 0, rotOffset = 0) {
+    const bPts = [], tPts = [];
+    for (let i = 0; i < sides; i++) {
+      const a = (i / sides) * Math.PI * 2 + rotOffset;
+      const ca = Math.cos(a), sa = Math.sin(a);
+      bPts.push([cx + ca * rBottom, cy, cz + sa * rBottom]);
+      tPts.push([cx + ca * rTop, cy + h, cz + sa * rTop]);
+    }
+    for (let i = 0; i < sides; i++) {
+      const n = (i + 1) % sides;
+      this.addQuad(bPts[i], bPts[n], tPts[n], tPts[i], color, em);
+      if (rTop > 0.001) this.addTri([cx, cy + h, cz], tPts[i], tPts[n], color, em);
+      if (rBottom > 0.001) this.addTri([cx, cy, cz], bPts[n], bPts[i], color, em);
+    }
+  }
+  addOnionDome(cx, cy, cz, radius, height, color, segs = 16, rings = 11) {
+    const ringPts = [];
+    for (let r = 0; r <= rings; r++) {
+      const t = r / rings;
+      const y = cy + Math.pow(t, 0.84) * height;
+      const rad = radius * Math.sin(Math.pow(t, 0.64) * Math.PI) * (1.0 + 0.18 * Math.sin(t * Math.PI));
+      const pts = [];
+      for (let s = 0; s < segs; s++) {
+        const a = (s / segs) * Math.PI * 2;
+        pts.push([cx + Math.cos(a) * rad, y, cz + Math.sin(a) * rad]);
+      }
+      ringPts.push(pts);
+    }
+    for (let r = 0; r < rings; r++) {
+      for (let s = 0; s < segs; s++) {
+        const sn = (s + 1) % segs;
+        this.addQuad(ringPts[r][s], ringPts[r][sn], ringPts[r+1][sn], ringPts[r+1][s], color);
+      }
+    }
+    // Lotus collar & golden kalash finial
+    this.addPrism(cx, cy - 0.1, cz, radius * 0.88, radius * 0.94, height * 0.08, segs, [0.90, 0.86, 0.78]);
+    this.addPrism(cx, cy + height - 0.25, cz, radius * 0.09, 0.02, height * 0.30, 8, [0.92, 0.76, 0.34]);
+    this.addPrism(cx, cy + height + height * 0.1, cz, radius * 0.12, radius * 0.05, height * 0.08, 8, [0.95, 0.80, 0.38]);
+  }
+  build() {
+    return createMesh(this.pos, this.norm, this.col, this.idx, this.em);
+  }
+}
+
+// ============================================================================
+// 5. WORLD TERRAIN & UPPER LAKE (BHOJTAL)
+// ============================================================================
+function vipRoadZ(x) {
+  return -52 + 0.0018 * x * x + Math.sin(x * 0.025) * 6.0;
+}
+
+function getTerrainHeight(x, z) {
+  const lx = (x - 4) / 118;
+  const lz = (z - 18) / 76;
+  const ang = Math.atan2(lz, lx);
+  const lobe = 1.0 + 0.16 * Math.sin(ang * 3.0 + 0.6) + 0.11 * Math.cos(ang * 5.0 - 1.1) + 0.07 * Math.sin(ang * 7.0);
+  const dist = Math.hypot(lx, lz) / lobe;
+
+  let h = 0;
+  if (dist < 0.92) {
+    h = -5.5 * (1.0 - dist / 0.92) - 0.5;
+  } else {
+    const t = clamp((dist - 0.92) / 0.35, 0, 1);
+    h = lerp(-0.5, 3.2, t * t * (3 - 2 * t));
+  }
+
+  if (dist > 0.92) {
+    h += (fbm(x * 0.015 + 10, z * 0.015 + 10, 3) - 0.45) * 4.5 * smoothstep(0.92, 1.25, dist);
+  }
+
+  const rz = vipRoadZ(x);
+  const dRoad = Math.abs(z - rz);
+  if (x > -155 && x < 155 && dRoad < 12) {
+    const rw = 1.0 - smoothstep(4.5, 12.0, dRoad);
+    h = lerp(h, 2.2, rw);
+  }
+
+  const dMosque = Math.hypot(x - (-45), z - (-105));
+  if (dMosque < 40) {
+    const mw = 1.0 - smoothstep(28, 40, dMosque);
+    h = lerp(h, 5.0, mw);
+  }
+
+  const northHill = smoothstep(-125, -245, z);
+  const westHill = smoothstep(-135, -240, x) * smoothstep(70, -80, z);
+  const eastHill = smoothstep(145, 245, x) * smoothstep(60, -90, z);
+  const hillMask = Math.max(northHill, westHill * 0.85, eastHill * 0.75);
+  if (hillMask > 0.001) {
+    const ridge1 = fbm(x * 0.011 + 3.1, z * 0.011 + 7.4, 4);
+    const ridge2 = Math.abs(Math.sin(x * 0.018 + z * 0.012)) * 0.45;
+    h += hillMask * (22.0 + ridge1 * 56.0 + ridge2 * 24.0);
+  }
+  return h;
+}
+
+const skyMesh = (() => {
+  const mb = new MeshBuilder();
+  const s = 1.0;
+  const v = [[-s,-s,-s],[s,-s,-s],[s,s,-s],[-s,s,-s],[-s,-s,s],[s,-s,s],[s,s,s],[-s,s,s]];
+  const c = [1,1,1];
+  mb.addQuad(v[0],v[1],v[2],v[3],c); mb.addQuad(v[5],v[4],v[7],v[6],c);
+  mb.addQuad(v[4],v[0],v[3],v[7],c); mb.addQuad(v[1],v[5],v[6],v[2],c);
+  mb.addQuad(v[3],v[2],v[6],v[7],c); mb.addQuad(v[4],v[5],v[1],v[0],c);
+  return mb.build();
+})();
+
+// Softer, painterly terrain palette
+const terrainMesh = (() => {
+  const N = 160;
+  const size = 540, half = size * 0.5;
+  const pos = [], norm = [], col = [], idx = [];
+  const heights = new Float32Array((N + 1) * (N + 1));
+
+  for (let iz = 0; iz <= N; iz++) {
+    for (let ix = 0; ix <= N; ix++) {
+      const x = -half + (ix / N) * size;
+      const z = -half + (iz / N) * size;
+      heights[iz * (N + 1) + ix] = getTerrainHeight(x, z);
+    }
+  }
+
+  for (let iz = 0; iz <= N; iz++) {
+    for (let ix = 0; ix <= N; ix++) {
+      const x = -half + (ix / N) * size;
+      const z = -half + (iz / N) * size;
+      const h = heights[iz * (N + 1) + ix];
+      pos.push(x, h, z);
+
+      const hL = heights[iz * (N + 1) + Math.max(ix - 1, 0)];
+      const hR = heights[iz * (N + 1) + Math.min(ix + 1, N)];
+      const hD = heights[Math.max(iz - 1, 0) * (N + 1) + ix];
+      const hU = heights[Math.min(iz + 1, N) * (N + 1) + ix];
+      const step = size / N;
+      let nx = hL - hR, ny = 2 * step, nz = hD - hU;
+      const nl = Math.hypot(nx, ny, nz) || 1;
+      nx /= nl; ny /= nl; nz /= nl;
+      norm.push(nx, ny, nz);
+
+      const nVar = (hash2(ix, iz) - 0.5) * 0.04;
+      let c;
+      if (h < 0.75) {
+        c = [0.68 + nVar, 0.63 + nVar, 0.50 + nVar]; // Soft sandstone shore
+      } else if (h < 14) {
+        c = [0.36 + nVar, 0.50 + nVar, 0.30 + nVar]; // Muted sage-olive city green
+      } else {
+        const tHill = smoothstep(14, 65, h);
+        c = lerpColor([0.32, 0.46, 0.28], [0.23, 0.37, 0.24], tHill);
+        c[0] += nVar; c[1] += nVar; c[2] += nVar;
+      }
+      if (ny < 0.82 && h > 4) {
+        c = lerpColor(c, [0.48, 0.44, 0.38], smoothstep(0.82, 0.6, ny));
+      }
+      col.push(c[0], c[1], c[2]);
+    }
+  }
+
+  for (let iz = 0; iz < N; iz++) {
+    for (let ix = 0; ix < N; ix++) {
+      const a = iz * (N + 1) + ix;
+      const b = a + 1, c = a + (N + 1), d = c + 1;
+      idx.push(a, c, b, b, c, d);
+    }
+  }
+  return createMesh(pos, norm, col, idx);
+})();
+
+const waterMesh = (() => {
+  const N = 84;
+  const wx = 340, wz = 260;
+  const pos = [], norm = [], col = [], idx = [];
+  for (let iz = 0; iz <= N; iz++) {
+    for (let ix = 0; ix <= N; ix++) {
+      pos.push(-wx * 0.5 + (ix / N) * wx, 0, 18 - wz * 0.5 + (iz / N) * wz);
+      norm.push(0, 1, 0);
+      col.push(0.1, 0.3, 0.45);
+    }
+  }
+  for (let iz = 0; iz < N; iz++) {
+    for (let ix = 0; ix < N; ix++) {
+      const a = iz * (N + 1) + ix;
+      const b = a + 1, c = a + (N + 1), d = c + 1;
+      idx.push(a, c, b, b, c, d);
+    }
+  }
+  return createMesh(pos, norm, col, idx);
+})();
+
+// ============================================================================
+// 6. DETAILED LANDMARKS: RAJA BHOJ STATUE, TAJ-UL-MASAJID, VIP ROAD
+// ============================================================================
+const RAJA_POS = [-26, 0, -24];
+const TAJ_POS = [-45, 5.0, -105];
+
+const landmarksMesh = (() => {
+  const mb = new MeshBuilder();
+
+  // --- A. RAJA BHOJ STATUE (Detailed pedestal, fluted column, warrior, sword, shield, uplights) ---
+  {
+    const [rx, , rz] = RAJA_POS;
+    const stone = [0.76, 0.72, 0.65];
+    const darkStone = [0.54, 0.50, 0.46];
+    const warmSand = [0.80, 0.68, 0.56];
+    const bronze = [0.74, 0.56, 0.30];
+    const gold = [0.92, 0.76, 0.36];
+    const cape = [0.62, 0.28, 0.24];
+
+    // Multi-tiered octagonal island base in Upper Lake
+    mb.addPrism(rx, -4.0, rz, 8.2, 7.6, 4.8, 8, darkStone);
+    mb.addPrism(rx, 0.8, rz, 6.8, 6.4, 1.4, 8, stone);
+    mb.addPrism(rx, 2.2, rz, 5.6, 5.2, 1.8, 8, warmSand);
+    // Decorative lotus-stepped column base & fluted/octagonal shaft
+    mb.addPrism(rx, 4.0, rz, 4.2, 3.6, 1.5, 8, stone);
+    mb.addPrism(rx, 5.5, rz, 3.4, 3.0, 11.2, 8, stone);
+    mb.addPrism(rx, 16.7, rz, 3.2, 4.2, 1.1, 8, warmSand);
+    mb.addPrism(rx, 17.8, rz, 4.3, 4.3, 0.8, 8, darkStone);
+
+    // Subtle warm uplight accents on pedestal corners (emissive at night)
+    for (let k = 0; k < 4; k++) {
+      const a = (k / 4) * Math.PI * 2 + 0.4;
+      mb.addBox(rx + Math.cos(a) * 4.5, 2.4, rz + Math.sin(a) * 4.5, 0.45, 0.3, 0.45, [1.0, 0.85, 0.52], 0.9);
+    }
+
+    // Raja Bhoj Figure (y = 18.6 .. 33.5)
+    const sy = 18.6;
+    mb.addPrism(rx, sy, rz, 1.9, 1.45, 4.6, 8, bronze); // Pleated dhoti
+    mb.addBox(rx, sy + 6.4, rz, 2.9, 3.9, 1.7, bronze); // Broad torso
+    mb.addBox(rx + 0.3, sy + 6.5, rz + 0.9, 2.2, 0.55, 0.25, gold, 0, -0.35); // Royal sash
+    mb.addBox(rx, sy + 6.1, rz - 1.0, 2.7, 4.6, 0.45, cape); // Flowing cape
+    mb.addPrism(rx, sy + 8.4, rz, 0.88, 0.88, 1.8, 8, bronze); // Head
+    mb.addPrism(rx, sy + 10.1, rz, 1.1, 0.7, 1.2, 8, gold); // Crown base
+    mb.addPrism(rx, sy + 11.3, rz, 0.65, 0.12, 1.0, 8, gold); // Crown spire (Mukut)
+
+    // Raised Right Arm + Gleaming Sword
+    mb.addBox(rx + 2.0, sy + 8.3, rz + 0.3, 0.95, 3.3, 0.9, bronze, 0, -0.36);
+    mb.addBox(rx + 2.55, sy + 9.7, rz + 0.5, 1.35, 0.25, 0.42, gold); // Crossguard
+    mb.addBox(rx + 2.65, sy + 13.0, rz + 0.5, 0.28, 6.8, 0.46, gold, 0, -0.14); // Sword blade
+
+    // Left Arm + Embossed Round Shield
+    mb.addBox(rx - 1.9, sy + 6.7, rz + 0.4, 0.9, 2.8, 0.9, bronze, 0, 0.3);
+    mb.addPrism(rx - 2.35, sy + 5.8, rz + 0.95, 1.35, 1.35, 0.32, 10, gold);
+    mb.addPrism(rx - 2.35, sy + 5.8, rz + 1.12, 0.55, 0.55, 0.18, 8, bronze);
+  }
+
+  // --- B. TAJ-UL-MASAJID (Detailed pink sandstone facade, 5-bay arches, 3 onion domes, 2 minarets, courtyard & gateway) ---
+  {
+    const [mx, my, mz] = TAJ_POS;
+    const pink = [0.80, 0.50, 0.48];       // Soft dusty rose sandstone
+    const pinkLight = [0.86, 0.60, 0.56];
+    const pinkDark = [0.56, 0.30, 0.30];
+    const archDark = [0.28, 0.16, 0.18];
+    const white = [0.94, 0.92, 0.88];      // Warm marble
+    const courtFloor = [0.82, 0.74, 0.66];
+    const waterTank = [0.26, 0.52, 0.64];
+    const gold = [0.92, 0.76, 0.34];
+
+    // Elevated plinth + front steps
+    mb.addBox(mx, my - 0.8, mz, 54, 2.4, 56, pinkDark);
+    mb.addBox(mx, my - 1.2, mz + 29.0, 14, 1.0, 3.0, pinkLight);
+    mb.addBox(mx, my - 0.5, mz + 28.0, 12, 1.0, 2.0, pinkLight);
+
+    // Wide Courtyard (Sahn)
+    mb.addBox(mx, my + 0.45, mz + 10, 48, 0.3, 33, courtFloor);
+    // Central Ablution Tank (Hauz) with stepped marble rim
+    mb.addBox(mx, my + 0.65, mz + 11, 10.6, 0.4, 8.6, white);
+    mb.addBox(mx, my + 0.75, mz + 11, 8.8, 0.3, 6.8, waterTank);
+
+    // Perimeter Arcade Walls with arched bays
+    for (const side of [-1, 1]) {
+      const wx = mx + side * 23.2;
+      mb.addBox(wx, my + 2.4, mz + 10, 2.2, 4.0, 33, pink);
+      for (let b = -2; b <= 2; b++) {
+        mb.addBox(wx - side * 0.9, my + 1.8, mz + 10 + b * 5.8, 0.6, 2.6, 3.2, archDark);
+      }
+      // Corner pavilion domes on courtyard
+      mb.addPrism(wx, my + 4.4, mz + 25.5, 1.8, 1.8, 2.0, 8, pinkLight);
+      mb.addOnionDome(wx, my + 6.4, mz + 25.5, 1.8, 2.6, white, 10, 7);
+    }
+
+    // Grand Southern Entrance Gateway (Bab-e-Shahi)
+    mb.addBox(mx - 14.5, my + 2.6, mz + 25.5, 17, 4.4, 2.4, pink);
+    mb.addBox(mx + 14.5, my + 2.6, mz + 25.5, 17, 4.4, 2.4, pink);
+    mb.addBox(mx - 4.4, my + 4.8, mz + 25.5, 2.8, 8.8, 3.4, pink);
+    mb.addBox(mx + 4.4, my + 4.8, mz + 25.5, 2.8, 8.8, 3.4, pink);
+    mb.addBox(mx, my + 8.0, mz + 25.5, 11.6, 2.4, 3.6, pink);
+    mb.addBox(mx, my + 4.0, mz + 25.5, 5.4, 5.6, 1.6, archDark);
+    mb.addOnionDome(mx, my + 9.2, mz + 25.5, 2.3, 3.4, white, 12, 8);
+
+    // Main Prayer Hall (5-bay arched sandstone facade)
+    mb.addBox(mx, my + 6.5, mz - 12, 45, 12.2, 14.5, pink);
+    mb.addBox(mx, my + 12.8, mz - 4.8, 45.4, 0.8, 1.0, pinkLight); // Roof cornice
+
+    // Central Grand Pishtaq (tall arched portal) + guldasta pinnacles
+    mb.addBox(mx, my + 8.8, mz - 4.5, 13.5, 16.6, 2.2, pink);
+    mb.addBox(mx, my + 16.8, mz - 4.5, 14.0, 1.0, 2.5, pinkLight);
+    mb.addBox(mx, my + 6.2, mz - 3.8, 7.6, 11.2, 1.2, archDark);
+    mb.addPrism(mx - 6.6, my + 17.3, mz - 4.5, 0.55, 0.25, 2.4, 6, pinkLight);
+    mb.addPrism(mx + 6.6, my + 17.3, mz - 4.5, 0.55, 0.25, 2.4, 6, pinkLight);
+
+    // Flanking twin arched bays on each side
+    for (const bx of [-16.5, -10.2, 10.2, 16.5]) {
+      mb.addBox(mx + bx, my + 5.2, mz - 4.6, 4.4, 8.0, 1.2, archDark);
+      mb.addBox(mx + bx, my + 9.6, mz - 4.6, 5.0, 0.6, 1.4, pinkLight);
+    }
+
+    // Subtle warm uplight strip on prayer hall facade (glows at night)
+    mb.addBox(mx, my + 0.9, mz - 3.6, 36, 0.25, 0.4, [1.0, 0.84, 0.55], 0.75);
+
+    // Three White Bulbous Marble Domes
+    mb.addPrism(mx, my + 12.6, mz - 12, 6.4, 6.2, 2.4, 14, white);
+    mb.addOnionDome(mx, my + 15.0, mz - 12, 7.0, 10.8, white, 16, 11);
+
+    for (const sx of [-13.8, 13.8]) {
+      mb.addPrism(mx + sx, my + 12.6, mz - 12, 4.3, 4.1, 1.8, 12, white);
+      mb.addOnionDome(mx + sx, my + 14.4, mz - 12, 4.7, 7.4, white, 14, 9);
+    }
+
+    // Two Tall Octagonal Minarets with 3 balconies, chhatri kiosks & onion domes
+    for (const side of [-1, 1]) {
+      const tx = mx + side * 24.0;
+      const tz = mz - 5.5;
+      mb.addPrism(tx, my, tz, 3.4, 2.5, 26.0, 8, pink);
+      mb.addPrism(tx, my + 8.5, tz, 3.4, 3.4, 0.8, 8, white);
+      mb.addPrism(tx, my + 17.0, tz, 3.2, 3.2, 0.8, 8, white);
+      mb.addPrism(tx, my + 25.5, tz, 3.1, 3.1, 1.0, 8, white);
+      // Chhatri pavilion
+      for (let p = 0; p < 4; p++) {
+        const pa = (p / 4) * Math.PI * 2 + 0.78;
+        mb.addPrism(tx + Math.cos(pa) * 1.7, my + 26.5, tz + Math.sin(pa) * 1.7, 0.28, 0.24, 3.2, 6, pinkLight);
+      }
+      mb.addPrism(tx, my + 29.7, tz, 2.4, 2.4, 0.6, 8, pinkLight);
+      mb.addOnionDome(tx, my + 30.3, tz, 2.5, 4.4, white, 12, 8);
+    }
+  }
+
+  // --- C. VIP ROAD (Curving lakeside road, promenade, balustrade, viewing gazebo) ---
+  {
+    const asphalt = [0.24, 0.25, 0.28];
+    const sidewalk = [0.70, 0.67, 0.62];
+    const railCol = [0.84, 0.82, 0.78];
+    const stripeCol = [0.92, 0.84, 0.46];
+    const segs = 76;
+    const xStart = -150, xEnd = 150;
+
+    for (let i = 0; i < segs; i++) {
+      const x0 = lerp(xStart, xEnd, i / segs);
+      const x1 = lerp(xStart, xEnd, (i + 1) / segs);
+      const z0 = vipRoadZ(x0), z1 = vipRoadZ(x1);
+      const y = 2.45;
+
+      mb.addQuad([x0, y, z0 - 4.3], [x1, y, z1 - 4.3], [x1, y, z1 + 4.3], [x0, y, z0 + 4.3], asphalt);
+      mb.addQuad([x0, y + 0.15, z0 + 4.3], [x1, y + 0.15, z1 + 4.3], [x1, y + 0.15, z1 + 6.6], [x0, y + 0.15, z0 + 6.6], sidewalk);
+      mb.addQuad([x0, y + 0.15, z0 + 6.6], [x1, y + 0.15, z1 + 6.6], [x1, -1.5, z1 + 7.4], [x0, -1.5, z0 + 7.4], [0.54, 0.51, 0.47]);
+
+      if (i % 2 === 0) {
+        mb.addQuad([x0, y + 0.04, z0 - 0.16], [x1, y + 0.04, z1 - 0.16], [x1, y + 0.04, z1 + 0.16], [x0, y + 0.04, z0 + 0.16], stripeCol);
+      }
+      // Stone pillars every 4 segments, thin posts in between
+      const isPillar = i % 4 === 0;
+      mb.addBox(x0, y + 0.78, z0 + 6.25, isPillar ? 0.45 : 0.2, isPillar ? 1.45 : 1.2, isPillar ? 0.45 : 0.2, railCol);
+      mb.addQuad([x0, y + 1.28, z0 + 6.15], [x1, y + 1.28, z1 + 6.15], [x1, y + 1.40, z1 + 6.15], [x0, y + 1.40, z0 + 6.15], railCol);
+    }
+
+    // Small lakeside viewing chhatri/pavilion on VIP Road promenade
+    const gx = 24, gz = vipRoadZ(24) + 7.6;
+    mb.addPrism(gx, 0.0, gz, 3.6, 3.4, 2.7, 8, [0.74, 0.68, 0.60]);
+    for (let p = 0; p < 4; p++) {
+      const a = (p / 4) * Math.PI * 2 + 0.78;
+      mb.addPrism(gx + Math.cos(a) * 2.1, 2.7, gz + Math.sin(a) * 2.1, 0.2, 0.18, 2.8, 6, [0.84, 0.56, 0.52]);
+    }
+    mb.addOnionDome(gx, 5.5, gz, 2.4, 2.6, [0.94, 0.92, 0.88], 10, 7);
+  }
+
+  return mb.build();
+})();
+
+// ============================================================================
+// 7. INSTANCED CITY HOUSES, TREES & STREET LAMPS
+// ============================================================================
+function buildInstancedTypedMesh(mb, instances) {
+  const mesh = createMesh(mb.pos, mb.norm, mb.col, mb.idx, mb.em);
+  gl.bindVertexArray(mesh.vao);
+  const count = instances.length;
+  const posYaw = new Float32Array(count * 4);
+  const scale = new Float32Array(count * 3);
+  const color = new Float32Array(count * 3);
+  const seed = new Float32Array(count);
+  for (let i = 0; i < count; i++) {
+    const inst = instances[i];
+    posYaw[i*4] = inst.x; posYaw[i*4+1] = inst.y; posYaw[i*4+2] = inst.z; posYaw[i*4+3] = inst.yaw;
+    scale[i*3] = inst.sx; scale[i*3+1] = inst.sy; scale[i*3+2] = inst.sz;
+    color[i*3] = inst.r; color[i*3+1] = inst.g; color[i*3+2] = inst.b;
+    seed[i] = inst.seed;
+  }
+  const bindInst = (loc, arr, size) => {
+    const b = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, b);
+    gl.bufferData(gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0);
+    gl.vertexAttribDivisor(loc, 1);
+  };
+  bindInst(4, posYaw, 4);
+  bindInst(5, scale, 3);
+  bindInst(6, color, 3);
+  bindInst(7, seed, 1);
+  gl.bindVertexArray(null);
+  mesh.instanceCount = count;
+  return mesh;
+}
+
+const buildingsMesh = (() => {
+  const mb = new MeshBuilder();
+  mb.addBox(0, 0.5, 0, 1, 1, 1, [1, 1, 1], 0);
+  const rCol = [0.72, 0.44, 0.36]; // Softer terracotta roof
+  mb.addQuad([-0.55, 1.0, 0.55], [0.55, 1.0, 0.55], [0.55, 1.3, 0], [-0.55, 1.3, 0], rCol, 1);
+  mb.addQuad([0.55, 1.0, -0.55], [-0.55, 1.0, -0.55], [-0.55, 1.3, 0], [0.55, 1.3, 0], rCol, 1);
+  mb.addTri([-0.55, 1.0, -0.55], [-0.55, 1.0, 0.55], [-0.55, 1.3, 0], rCol, 1);
+  mb.addTri([0.55, 1.0, 0.55], [0.55, 1.0, -0.55], [0.55, 1.3, 0], rCol, 1);
+
+  const palette = [
+    [0.90, 0.84, 0.74], [0.88, 0.77, 0.66], [0.84, 0.86, 0.87],
+    [0.92, 0.86, 0.80], [0.86, 0.78, 0.70], [0.80, 0.83, 0.77]
+  ];
+  const instances = [];
+  const cityBoxes = [];
+  for (let i = 0; i < 420; i++) {
+    const rx = (hash2(i, 1.3) - 0.5) * 330;
+    const rz = -145 + hash2(i, 2.7) * 245;
+    const h = getTerrainHeight(rx, rz);
+    if (h < 1.2 || h > 16.0) continue;
+    if (Math.abs(rz - vipRoadZ(rx)) < 9.5) continue;
+    if (Math.hypot(rx - TAJ_POS[0], rz - TAJ_POS[2]) < 36) continue;
+
+    const sx = 4.0 + hash2(i, 3.1) * 5.2;
+    const sz = 4.0 + hash2(i, 4.9) * 5.2;
+    const sy = 3.5 + hash2(i, 5.7) * 7.0;
+    const c = palette[Math.floor(hash2(i, 6.2) * palette.length)];
+    instances.push({
+      x: rx, y: h - 0.25, z: rz, yaw: hash2(i, 7.1) * Math.PI * 2,
+      sx, sy, sz, r: c[0], g: c[1], b: c[2], seed: hash2(i, 8.8)
+    });
+    cityBoxes.push({ x: rx, y: h, z: rz, r: Math.max(sx, sz) * 0.6, h: sy + 1.5 });
+  }
+  window._cityBoxes = cityBoxes;
+  return buildInstancedTypedMesh(mb, instances);
+})();
+
+const treesMesh = (() => {
+  const mb = new MeshBuilder();
+  mb.addPrism(0, 0, 0, 0.16, 0.11, 0.42, 6, [0.42, 0.30, 0.22], 1);
+  mb.addPrism(0, 0.35, 0, 0.55, 0.02, 0.72, 7, [0.28, 0.48, 0.26], 1);
+  mb.addPrism(0, 0.72, 0, 0.42, 0.02, 0.62, 7, [0.33, 0.53, 0.29], 1);
+
+  const instances = [];
+  for (let i = 0; i < 560; i++) {
+    const rx = (hash2(i, 11.3) - 0.5) * 420;
+    const rz = -210 + hash2(i, 12.7) * 330;
+    const h = getTerrainHeight(rx, rz);
+    if (h < 0.9 || h > 55.0) continue;
+    if (Math.abs(rz - vipRoadZ(rx)) < 8.5) continue;
+    if (Math.hypot(rx - TAJ_POS[0], rz - TAJ_POS[2]) < 34) continue;
+
+    const s = 2.6 + hash2(i, 14.1) * 3.2;
+    const g = 0.84 + hash2(i, 15.9) * 0.28;
+    instances.push({
+      x: rx, y: h - 0.1, z: rz, yaw: hash2(i, 16.2) * Math.PI * 2,
+      sx: s, sy: s * (0.9 + hash2(i, 17.4) * 0.35), sz: s,
+      r: g * 0.92, g: g, b: g * 0.88, seed: 0
+    });
+  }
+  return buildInstancedTypedMesh(mb, instances);
+})();
+
+const lampsMesh = (() => {
+  const mb = new MeshBuilder();
+  mb.addPrism(0, 0, 0, 0.14, 0.09, 4.2, 6, [0.26, 0.29, 0.33], 1);
+  mb.addBox(0, 4.15, 0.45, 0.12, 0.12, 0.9, [0.26, 0.29, 0.33], 1);
+  mb.addBox(0, 4.05, 0.82, 0.42, 0.24, 0.48, [0.95, 0.86, 0.58], 2);
+
+  const instances = [];
+  for (let i = 0; i < 28; i++) {
+    const x = lerp(-140, 140, i / 27);
+    const z = vipRoadZ(x) + 5.75;
+    instances.push({
+      x, y: 2.5, z, yaw: Math.PI,
+      sx: 1, sy: 1, sz: 1, r: 1, g: 1, b: 1, seed: i / 28
+    });
+  }
+  return buildInstancedTypedMesh(mb, instances);
+})();
+
+// ============================================================================
+// 8. MOVING VEHICLES & BOATS
+// ============================================================================
+const carMesh = (() => {
+  const mb = new MeshBuilder();
+  mb.addBox(0, 0.45, 0, 1.5, 0.65, 3.2, [0.88, 0.84, 0.78], 0);
+  mb.addBox(0, 0.98, -0.1, 1.3, 0.5, 1.7, [0.80, 0.86, 0.90], 0);
+  mb.addBox(-0.48, 0.48, 1.62, 0.32, 0.22, 0.08, [1.0, 0.94, 0.72], 1.0);
+  mb.addBox(0.48, 0.48, 1.62, 0.32, 0.22, 0.08, [1.0, 0.94, 0.72], 1.0);
+  mb.addBox(-0.48, 0.48, -1.62, 0.32, 0.2, 0.08, [1.0, 0.24, 0.20], 0.9);
+  mb.addBox(0.48, 0.48, -1.62, 0.32, 0.2, 0.08, [1.0, 0.24, 0.20], 0.9);
+  return mb.build();
+})();
+
+const boatMesh = (() => {
+  const mb = new MeshBuilder();
+  const hull = [0.62, 0.38, 0.26];
+  const deck = [0.86, 0.78, 0.64];
+  const canopy = [0.84, 0.48, 0.34];
+  mb.addBox(0, 0.25, 0, 2.0, 0.6, 5.2, hull);
+  mb.addPrism(0, -0.05, 2.6, 1.0, 0.05, 1.5, 4, hull);
+  mb.addBox(0, 0.6, -0.2, 1.6, 0.15, 3.6, deck);
+  mb.addBox(0, 1.45, -0.4, 1.5, 0.14, 2.4, canopy);
+  mb.addBox(-0.65, 1.0, -1.4, 0.1, 0.8, 0.1, deck);
+  mb.addBox(0.65, 1.0, -1.4, 0.1, 0.8, 0.1, deck);
+  mb.addBox(-0.65, 1.0, 0.6, 0.1, 0.8, 0.1, deck);
+  mb.addBox(0.65, 1.0, 0.6, 0.1, 0.8, 0.1, deck);
+  return mb.build();
+})();
+
+const vehicles = Array.from({ length: 8 }, (_, i) => ({
+  x: -140 + (i / 8) * 280,
+  dir: i % 2 === 0 ? 1 : -1,
+  speed: 9.5 + (i % 3) * 3.0
+}));
+
+const boats = [
+  { x: -10, z: 26, angle: 0.4, speed: 1.4, phase: 0.0 },
+  { x: 35,  z: 10, angle: 2.1, speed: 1.2, phase: 1.2 },
+  { x: -55, z: 18, angle: -0.7, speed: 1.3, phase: 2.4 },
+  { x: 18,  z: 52, angle: 3.1, speed: 1.1, phase: 3.6 },
+  { x: -32, z: -4, angle: 1.1, speed: 1.3, phase: 4.8 },
+  { x: 62,  z: 36, angle: -2.0, speed: 1.4, phase: 5.5 }
+];
+
+// ============================================================================
+// 9. PAPER PLANE MODEL & SPLASH PARTICLES
+// ============================================================================
+const planeMesh = (() => {
+  const mb = new MeshBuilder();
+  const topPaper = [0.98, 0.96, 0.92];
+  const innerPaper = [0.90, 0.88, 0.84];
+  const keelPaper = [0.83, 0.81, 0.77];
+
+  const nose = [0, 0.05, -2.1];
+  const tailC = [0, 0.12, 1.5];
+  const keelB = [0, -0.55, 1.3];
+  const keelF = [0, -0.15, -0.8];
+  const lFold = [-0.22, 0.08, 1.45];
+  const rFold = [0.22, 0.08, 1.45];
+  const lWing = [-1.75, 0.28, 1.55];
+  const rWing = [1.75, 0.28, 1.55];
+  const lTip = [-1.92, 0.46, 1.52];
+  const rTip = [1.92, 0.46, 1.52];
+
+  mb.addTri(nose, lWing, lFold, topPaper);
+  mb.addTri(nose, lFold, lWing, innerPaper);
+  mb.addTri(nose, rFold, rWing, topPaper);
+  mb.addTri(nose, rWing, rFold, innerPaper);
+  mb.addTri(nose, lTip, lWing, topPaper);
+  mb.addTri(nose, lWing, lTip, innerPaper);
+  mb.addTri(nose, rWing, rTip, topPaper);
+  mb.addTri(nose, rTip, rWing, innerPaper);
+  mb.addTri(nose, lFold, tailC, innerPaper);
+  mb.addTri(nose, tailC, rFold, innerPaper);
+  mb.addQuad(nose, keelF, keelB, tailC, keelPaper);
+  mb.addQuad(tailC, keelB, keelF, nose, keelPaper);
+  return mb.build();
+})();
+
+const dropletMesh = (() => {
+  const mb = new MeshBuilder();
+  mb.addBox(0, 0, 0, 0.32, 0.32, 0.32, [0.90, 0.96, 1.0]);
+  return mb.build();
+})();
+
+// ============================================================================
+// 10. CINEMATIC TOUR SPLINE & FLIGHT CONTROLS
+// ============================================================================
+// Ordered tour: Upper Lake -> Raja Bhoj Statue -> VIP Road -> Taj-ul-Masajid -> Hills -> loop
+const TOUR_POINTS = [
+  [ 18, 20,  78], // 0: Upper Lake entry
+  [ -8, 15,  32], // 1: Upper Lake center skim
+  [-45, 22,  -4], // 2: Approaching Raja Bhoj Statue
+  [-43, 25, -34], // 3: Sweeping past Raja Bhoj Statue
+  [-12, 18, -46], // 4: VIP Road west
+  [ 42, 17, -48], // 5: VIP Road east
+  [ 68, 24, -30], // 6: Banking back toward Taj-ul-Masajid
+  [ 14, 28, -74], // 7: Approaching Taj-ul-Masajid courtyard
+  [-22, 26, -82], // 8: Taj-ul-Masajid facade & domes
+  [-74, 31, -92], // 9: Taj-ul-Masajid minarets
+  [-62, 46, -148],// 10: Rising toward Shyamla & Idgah Hills
+  [ 24, 52, -162],// 11: Soaring over the hills
+  [ 84, 42, -104],// 12: Descending over the eastern shore
+  [ 62, 28,  10], // 13: Returning over Upper Lake
+];
+
+let tourMode = true;
+let tourU = 0.0;
+const TOUR_SPEED = 0.145; // waypoints per second (smooth ~95s full loop)
+
+const FLIGHT_KEYS = new Set([
+  "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight",
+  "KeyW", "KeyS", "KeyA", "KeyD", "ShiftLeft", "ShiftRight", "Space"
+]);
+
+const keys = {};
+let camMode = 0;
+
+const plane = {
+  x: 18, y: 20, z: 78,
+  yaw: 0.4, pitch: -0.04, roll: 0,
+  speed: 22,
+  state: "flying", // "flying" | "gliding" | "floating" | "splashed"
+  bobPhase: 0,
+  wakeTimer: 0
+};
+
+const cam = { x: 30, y: 26, z: 96, tx: 10, ty: 18, tz: 58 };
+const splashParticles = [];
+const wakeRings = Array.from({ length: 6 }, () => [0, 0, -100, 0]);
+let wakeRingIdx = 0;
+
+function addWakeRing(x, z, time, strength) {
+  wakeRings[wakeRingIdx] = [x, z, time, strength];
+  wakeRingIdx = (wakeRingIdx + 1) % wakeRings.length;
+}
+
+function spawnSplash(x, z, count = 26) {
+  for (let i = 0; i < count; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const sp = 3 + Math.random() * 11;
+    splashParticles.push({
+      x, y: 0.4, z,
+      vx: Math.cos(a) * sp, vy: 5 + Math.random() * 11, vz: Math.sin(a) * sp,
+      life: 1.4
+    });
+  }
+}
+
+function resetPlane() {
+  tourMode = false;
+  plane.x = 0; plane.y = 36; plane.z = 130;
+  plane.yaw = 0; plane.pitch = -0.04; plane.roll = 0;
+  plane.speed = 24;
+  plane.state = "flying";
+  document.getElementById("splashBanner").classList.remove("visible");
+}
+document.getElementById("restartBtn").addEventListener("click", resetPlane);
+
+function resumeTour() {
+  // Find nearest waypoint u to resume smoothly
+  let bestU = 0, bestD = Infinity;
+  for (let i = 0; i < TOUR_POINTS.length; i++) {
+    const p = TOUR_POINTS[i];
+    const d = Math.hypot(plane.x - p[0], plane.z - p[2]);
+    if (d < bestD) { bestD = d; bestU = i; }
+  }
+  tourU = bestU;
+  tourMode = true;
+  plane.state = "flying";
+  document.getElementById("splashBanner").classList.remove("visible");
+  document.getElementById("approachHint").classList.remove("visible");
+}
+
+window.addEventListener("keydown", e => {
+  if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].includes(e.code)) e.preventDefault();
+  keys[e.code] = true;
+  if (tourMode && FLIGHT_KEYS.has(e.code)) {
+    tourMode = false;
+    plane.state = "flying";
+  }
+  if (e.code === "KeyT") resumeTour();
+  if (e.code === "KeyR") resetPlane();
+  if (e.code === "KeyC") camMode = (camMode + 1) % 4;
+});
+window.addEventListener("keyup", e => { keys[e.code] = false; });
+
+// ============================================================================
+// 11. TIME OF DAY & SOFT GOLDEN-HOUR ATMOSPHERE
+// ============================================================================
+const timeSlider = document.getElementById("timeSlider");
+const clockText = document.getElementById("clockText");
+const playBtn = document.getElementById("playBtn");
+let timeOfDay = parseFloat(timeSlider.value); // Opens at 17.15 (Golden Hour)
+let isPlayingTime = false;
+
+timeSlider.addEventListener("input", () => { timeOfDay = parseFloat(timeSlider.value); });
+playBtn.addEventListener("click", () => {
+  isPlayingTime = !isPlayingTime;
+  playBtn.innerHTML = isPlayingTime ? "&#10074;&#10074;" : "&#9654;";
+});
+
+function formatClock(t) {
+  let hrs = Math.floor(t) % 24;
+  let mins = Math.floor((t - Math.floor(t)) * 60);
+  if (t >= 23.99) { hrs = 24; mins = 0; }
+  return String(hrs).padStart(2, "0") + ":" + String(mins).padStart(2, "0");
+}
+
+function getAtmosphere(t) {
+  const kf = [
+    { t: 5.0,  zen: [0.16, 0.20, 0.36], hor: [0.84, 0.56, 0.46], sun: [0.98, 0.68, 0.48], ambS: [0.38, 0.36, 0.46], ambG: [0.24, 0.20, 0.22], fog: [0.78, 0.56, 0.48], fogD: 0.0026 },
+    { t: 7.5,  zen: [0.28, 0.54, 0.84], hor: [0.78, 0.86, 0.93], sun: [0.98, 0.94, 0.86], ambS: [0.56, 0.62, 0.72], ambG: [0.34, 0.35, 0.30], fog: [0.76, 0.84, 0.90], fogD: 0.0022 },
+    { t: 12.5, zen: [0.24, 0.50, 0.84], hor: [0.72, 0.84, 0.94], sun: [0.98, 0.96, 0.92], ambS: [0.60, 0.66, 0.76], ambG: [0.36, 0.38, 0.32], fog: [0.72, 0.82, 0.90], fogD: 0.0021 },
+    { t: 17.15,zen: [0.26, 0.40, 0.64], hor: [0.94, 0.74, 0.52], sun: [1.00, 0.78, 0.48], ambS: [0.54, 0.48, 0.52], ambG: [0.34, 0.28, 0.24], fog: [0.89, 0.74, 0.58], fogD: 0.0026 },
+    { t: 18.8, zen: [0.12, 0.16, 0.32], hor: [0.78, 0.44, 0.38], sun: [0.92, 0.48, 0.34], ambS: [0.30, 0.26, 0.36], ambG: [0.18, 0.15, 0.18], fog: [0.58, 0.38, 0.38], fogD: 0.0030 },
+    { t: 20.2, zen: [0.04, 0.06, 0.14], hor: [0.09, 0.13, 0.24], sun: [0.24, 0.30, 0.46], ambS: [0.15, 0.18, 0.28], ambG: [0.08, 0.09, 0.13], fog: [0.08, 0.11, 0.20], fogD: 0.0032 },
+    { t: 24.0, zen: [0.04, 0.06, 0.14], hor: [0.09, 0.13, 0.24], sun: [0.24, 0.30, 0.46], ambS: [0.15, 0.18, 0.28], ambG: [0.08, 0.09, 0.13], fog: [0.08, 0.11, 0.20], fogD: 0.0032 }
+  ];
+  let k0 = kf[0], k1 = kf[kf.length - 1];
+  for (let i = 0; i < kf.length - 1; i++) {
+    if (t >= kf[i].t && t <= kf[i + 1].t) { k0 = kf[i]; k1 = kf[i + 1]; break; }
+  }
+  const f = (t - k0.t) / Math.max(0.001, k1.t - k0.t);
+  const s = f * f * (3 - 2 * f);
+
+  const dayProg = clamp((t - 5.5) / (18.75 - 5.5), 0, 1);
+  const sunElev = Math.sin(dayProg * Math.PI) * 0.85 - 0.06;
+  const sunAzim = lerp(-1.35, 1.35, dayProg);
+  const sunDir = [Math.sin(sunAzim) * Math.cos(sunElev), Math.max(sunElev, -0.25), -Math.cos(sunAzim) * Math.cos(sunElev)];
+  const sunVis = smoothstep(5.2, 6.2, t) * (1.0 - smoothstep(18.2, 19.2, t));
+  const nightFactor = clamp(smoothstep(18.3, 19.8, t) + (1.0 - smoothstep(5.3, 6.3, t)), 0, 1);
+
+  return {
+    skyZenith: lerpColor(k0.zen, k1.zen, s),
+    skyHorizon: lerpColor(k0.hor, k1.hor, s),
+    sunColor: lerpColor(k0.sun, k1.sun, s),
+    ambSky: lerpColor(k0.ambS, k1.ambS, s),
+    ambGround: lerpColor(k0.ambG, k1.ambG, s),
+    fogColor: lerpColor(k0.fog, k1.fog, s),
+    fogDensity: lerp(k0.fogD, k1.fogD, s),
+    sunDir: nightFactor > 0.7 ? [0.4, 0.55, -0.7] : sunDir,
+    sunVis,
+    nightFactor,
+    moonDir: [0.42, 0.48, -0.76],
+    waterDeep: lerpColor([0.06, 0.20, 0.28], [0.02, 0.05, 0.12], nightFactor),
+    waterShallow: lerpColor([0.12, 0.34, 0.42], [0.04, 0.10, 0.18], nightFactor)
+  };
+}
+
+// ============================================================================
+// 12. ELEGANT LANDMARK CAPTIONS
+// ============================================================================
+const LANDMARKS = [
+  { kicker: "Chapter I · Bhojtal", name: "Upper Lake", sub: "An eleventh-century expanse of calm water at the heart of Bhopal.", x: 0, z: 22, r: 62 },
+  { kicker: "Chapter II · The Founder", name: "Raja Bhoj Statue", sub: "Standing watch over Bhojtal in bronze and sandstone.", x: RAJA_POS[0], z: RAJA_POS[2], r: 36 },
+  { kicker: "Chapter III · Lakefront", name: "VIP Road", sub: "A curving promenade skimming the northern shore.", x: 24, z: vipRoadZ(24), r: 34 },
+  { kicker: "Chapter IV · Crown of Mosques", name: "Taj-ul-Masajid", sub: "Pink sandstone arches, three marble domes, and twin minarets.", x: TAJ_POS[0], z: TAJ_POS[2], r: 48 },
+  { kicker: "Chapter V · The Ridge", name: "Shyamla & Idgah Hills", sub: "Layered green ridges softening into the evening haze.", x: -12, z: -158, r: 68 }
+];
+
+let activeLandmark = null;
+const capEl = document.getElementById("landmarkCaption");
+const lmKickerEl = document.getElementById("lmKicker");
+const lmNameEl = document.getElementById("lmName");
+const lmSubEl = document.getElementById("lmSub");
+
+function updateLandmarkCaption() {
+  let found = null;
+  let bestD = Infinity;
+  for (const lm of LANDMARKS) {
+    const d = Math.hypot(plane.x - lm.x, plane.z - lm.z);
+    if (d < lm.r && d < bestD) { bestD = d; found = lm; }
+  }
+  if (found && found !== activeLandmark) {
+    activeLandmark = found;
+    lmKickerEl.textContent = found.kicker;
+    lmNameEl.textContent = found.name;
+    lmSubEl.textContent = found.sub;
+    capEl.classList.add("visible");
+  } else if (!found && activeLandmark) {
+    activeLandmark = null;
+    capEl.classList.remove("visible");
+  }
+}
+
+// ============================================================================
+// 13. MAIN UPDATE & RENDER LOOP
+// ============================================================================
+const projMat = Mat4.create();
+const viewMat = Mat4.create();
+const viewNoTransMat = Mat4.create();
+const modelMat = Mat4.create();
+
+const approachHintEl = document.getElementById("approachHint");
+const splashBannerEl = document.getElementById("splashBanner");
+
+let lastTime = performance.now();
+let elapsed = 0;
+
+function updatePhysics(dt) {
+  if (isPlayingTime) {
+    timeOfDay += dt * 0.45;
+    if (timeOfDay > 24.0) timeOfDay = 5.0;
+    timeSlider.value = timeOfDay;
+  }
+  clockText.textContent = formatClock(timeOfDay);
+
+  for (const v of vehicles) {
+    v.x += v.dir * v.speed * dt;
+    if (v.x > 148) v.x = -148;
+    if (v.x < -148) v.x = 148;
+  }
+
+  for (const b of boats) {
+    b.x += Math.sin(b.angle) * b.speed * dt;
+    b.z += Math.cos(b.angle) * b.speed * dt;
+    if (getTerrainHeight(b.x, b.z) > -1.2) {
+      b.angle += Math.PI * 0.75;
+      b.x += Math.sin(b.angle) * 2.0;
+      b.z += Math.cos(b.angle) * 2.0;
+    }
+  }
+
+  for (let i = splashParticles.length - 1; i >= 0; i--) {
+    const p = splashParticles[i];
+    p.vy -= 22.0 * dt;
+    p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+    p.life -= dt;
+    if (p.life <= 0 || p.y < -0.5) splashParticles.splice(i, 1);
+  }
+
+  // --- TOUR MODE ---
+  if (tourMode) {
+    tourU = (tourU + TOUR_SPEED * dt) % TOUR_POINTS.length;
+    const pNow = sampleSpline(TOUR_POINTS, tourU);
+    const pAhead = sampleSpline(TOUR_POINTS, tourU + 0.03);
+    const pAhead2 = sampleSpline(TOUR_POINTS, tourU + 0.09);
+
+    let dx = pAhead[0] - pNow[0], dy = pAhead[1] - pNow[1], dz = pAhead[2] - pNow[2];
+    const len = Math.hypot(dx, dy, dz) || 1;
+    dx /= len; dy /= len; dz /= len;
+
+    const targetYaw = Math.atan2(-dx, -dz);
+    const targetPitch = Math.asin(clamp(dy, -0.85, 0.85));
+
+    const dx2 = pAhead2[0] - pAhead[0], dz2 = pAhead2[2] - pAhead[2];
+    const yaw2 = Math.atan2(-dx2, -dz2);
+    let dYaw = (yaw2 - targetYaw) % (Math.PI * 2);
+    if (dYaw > Math.PI) dYaw -= Math.PI * 2;
+    if (dYaw < -Math.PI) dYaw += Math.PI * 2;
+    const targetRoll = clamp(dYaw * 2.4, -0.42, 0.42);
+
+    const blend = 1.0 - Math.exp(-3.2 * dt);
+    plane.x = lerp(plane.x, pNow[0], blend);
+    plane.y = lerp(plane.y, pNow[1], blend);
+    plane.z = lerp(plane.z, pNow[2], blend);
+    plane.yaw = lerpAngle(plane.yaw, targetYaw, blend);
+    plane.pitch = lerp(plane.pitch, targetPitch, blend);
+    plane.roll = lerp(plane.roll, targetRoll, blend);
+    plane.speed = 22;
+
+    approachHintEl.classList.remove("visible");
+    updateLandmarkCaption();
+    return;
+  }
+
+  // --- MANUAL FLIGHT MODE ---
+  const pitchUp = keys["ArrowUp"] || keys["KeyW"];
+  const pitchDown = keys["ArrowDown"] || keys["KeyS"];
+  const turnLeft = keys["ArrowLeft"] || keys["KeyA"];
+  const turnRight = keys["ArrowRight"] || keys["KeyD"];
+  const boost = keys["ShiftLeft"] || keys["ShiftRight"];
+  const brake = keys["Space"];
+
+  if (plane.state === "splashed") {
+    if (pitchUp) resetPlane();
+    approachHintEl.classList.remove("visible");
+    return;
+  }
+
+  if (plane.state === "floating") {
+    plane.bobPhase += dt * 2.6;
+    plane.y = 0.42 + Math.sin(plane.bobPhase) * 0.14;
+    plane.pitch = lerp(plane.pitch, 0.03 * Math.cos(plane.bobPhase * 0.8), dt * 4);
+    plane.roll = lerp(plane.roll, 0.04 * Math.sin(plane.bobPhase * 0.6), dt * 4);
+    plane.speed = lerp(plane.speed, 0, dt * 1.5);
+    if (turnLeft) plane.yaw += 0.7 * dt;
+    if (turnRight) plane.yaw -= 0.7 * dt;
+
+    plane.wakeTimer += dt;
+    if (plane.wakeTimer > 0.7) {
+      plane.wakeTimer = 0;
+      addWakeRing(plane.x, plane.z, elapsed, 0.35);
+    }
+    if (pitchUp) {
+      plane.state = "flying";
+      plane.speed = 21;
+      plane.pitch = 0.24;
+      plane.y = 1.1;
+      addWakeRing(plane.x, plane.z, elapsed, 0.75);
+    }
+    approachHintEl.classList.remove("visible");
+    return;
+  }
+
+  const pitchIn = (pitchUp ? 1 : 0) - (pitchDown ? 1 : 0);
+  const turnIn = (turnLeft ? 1 : 0) - (turnRight ? 1 : 0);
+
+  if (plane.state === "gliding") {
+    plane.y = 0.48;
+    plane.pitch = lerp(plane.pitch, 0.02, dt * 5);
+    plane.roll = lerp(plane.roll, turnIn * 0.22, dt * 5);
+    plane.yaw += turnIn * 0.9 * dt;
+    plane.speed -= (brake ? 14.0 : 5.5) * dt;
+    plane.wakeTimer += dt;
+    if (plane.wakeTimer > 0.16) {
+      plane.wakeTimer = 0;
+      addWakeRing(plane.x, plane.z, elapsed, 0.65);
+    }
+    if (pitchUp && plane.speed > 13) {
+      plane.state = "flying"; plane.pitch = 0.22; plane.y = 1.0;
+    } else if (plane.speed <= 4.5) {
+      plane.state = "floating";
+    }
+  } else {
+    plane.pitch = clamp(plane.pitch + pitchIn * 1.15 * dt, -0.85, 0.85);
+    plane.roll = lerp(plane.roll, turnIn * 0.75, dt * 5.0);
+    plane.yaw += plane.roll * 1.25 * dt;
+    if (pitchIn === 0) plane.pitch = lerp(plane.pitch, 0.0, dt * 0.45);
+
+    let targetSpeed = boost ? 46 : (brake ? 14 : 26);
+    targetSpeed -= Math.sin(plane.pitch) * 10.0;
+    plane.speed = lerp(plane.speed, clamp(targetSpeed, 12, 52), dt * 2.2);
+
+    const cosP = Math.cos(plane.pitch);
+    plane.x += -Math.sin(plane.yaw) * cosP * plane.speed * dt;
+    plane.z += -Math.cos(plane.yaw) * cosP * plane.speed * dt;
+    plane.y += Math.sin(plane.pitch) * plane.speed * dt;
+
+    if (Math.abs(plane.x) > 235 || Math.abs(plane.z) > 235) {
+      const toCenter = Math.atan2(plane.x, plane.z);
+      plane.yaw = lerpAngle(plane.yaw, toCenter, dt * 2.5);
+    }
+    plane.y = Math.min(plane.y, 135);
+  }
+
+  const groundH = getTerrainHeight(plane.x, plane.z);
+  const overWater = groundH < -0.4;
+
+  if (overWater && plane.y < 14 && plane.state === "flying") {
+    const spdOk = plane.speed < 27;
+    const angOk = Math.abs(plane.pitch) < 0.28 && Math.abs(plane.roll) < 0.48;
+    approachHintEl.innerHTML = `Speed: <span class="${spdOk ? "hint-ok" : "hint-warn"}">${Math.round(plane.speed)} ${spdOk ? "OK" : "Too Fast"}</span> &nbsp;·&nbsp; Angle: <span class="${angOk ? "hint-ok" : "hint-warn"}">${angOk ? "Level" : "Too Steep"}</span>`;
+    approachHintEl.classList.add("visible");
+  } else {
+    approachHintEl.classList.remove("visible");
+  }
+
+  if (overWater && plane.y <= 0.65 && plane.state === "flying") {
+    const gentle = plane.speed < 27 && Math.abs(plane.pitch) < 0.28 && Math.abs(plane.roll) < 0.48;
+    if (gentle) {
+      plane.state = "gliding"; plane.y = 0.5;
+      addWakeRing(plane.x, plane.z, elapsed, 0.9);
+    } else {
+      plane.state = "splashed"; plane.y = 0.2;
+      spawnSplash(plane.x, plane.z, 28);
+      addWakeRing(plane.x, plane.z, elapsed, 1.4);
+      splashBannerEl.classList.add("visible");
+    }
+  } else if (!overWater && plane.y < groundH + 1.4) {
+    plane.y = groundH + 1.6;
+    plane.pitch = Math.max(0.18, Math.abs(plane.pitch) * 0.6);
+    plane.speed = Math.max(15, plane.speed * 0.8);
+  }
+
+  if (window._cityBoxes) {
+    for (const b of window._cityBoxes) {
+      if (plane.y < b.y + b.h) {
+        const dx = plane.x - b.x, dz = plane.z - b.z;
+        const d = Math.hypot(dx, dz);
+        if (d < b.r + 1.6) {
+          const push = (b.r + 1.8 - d) / (d || 1);
+          plane.x += dx * push; plane.z += dz * push;
+          plane.pitch = Math.max(plane.pitch, 0.12);
+          plane.speed = Math.max(14, plane.speed * 0.85);
+        }
+      }
+    }
+  }
+  if (plane.y < 35 && Math.hypot(plane.x - RAJA_POS[0], plane.z - RAJA_POS[2]) < 7.5) {
+    plane.y = 36; plane.pitch = 0.2;
+  }
+  if (plane.y < 36 && Math.hypot(plane.x - TAJ_POS[0], plane.z - TAJ_POS[2]) < 27) {
+    plane.y = 37; plane.pitch = 0.2;
+  }
+
+  updateLandmarkCaption();
+}
+
+function updateCamera(dt) {
+  const fwdX = -Math.sin(plane.yaw), fwdZ = -Math.cos(plane.yaw);
+  const rightX = Math.cos(plane.yaw), rightZ = -Math.sin(plane.yaw);
+  let targetCamX, targetCamY, targetCamZ, lookX, lookY, lookZ;
+
+  if (tourMode) {
+    // Cinematic sweeping aerial camera with subtle lateral offset for framing
+    const sway = Math.sin(elapsed * 0.25) * 3.5;
+    targetCamX = plane.x - fwdX * 19.5 + rightX * sway;
+    targetCamY = plane.y + 6.0 - Math.sin(plane.pitch) * 4.0;
+    targetCamZ = plane.z - fwdZ * 19.5 + rightZ * sway;
+    lookX = plane.x + fwdX * 18;
+    lookY = plane.y + 0.6;
+    lookZ = plane.z + fwdZ * 18;
+  } else if (camMode === 0) {
+    targetCamX = plane.x - fwdX * 17.5;
+    targetCamY = plane.y + 5.2 - Math.sin(plane.pitch) * 4.2;
+    targetCamZ = plane.z - fwdZ * 17.5;
+    lookX = plane.x + fwdX * 15; lookY = plane.y + 1.0; lookZ = plane.z + fwdZ * 15;
+  } else if (camMode === 1) {
+    targetCamX = plane.x - fwdX * 9.8;
+    targetCamY = plane.y + 2.8;
+    targetCamZ = plane.z - fwdZ * 9.8;
+    lookX = plane.x + fwdX * 18; lookY = plane.y + 0.5; lookZ = plane.z + fwdZ * 18;
+  } else if (camMode === 2) {
+    targetCamX = plane.x - fwdX * 28;
+    targetCamY = plane.y + 11.0;
+    targetCamZ = plane.z - fwdZ * 28;
+    lookX = plane.x + fwdX * 10; lookY = plane.y; lookZ = plane.z + fwdZ * 10;
+  } else {
+    cam.x = plane.x + fwdX * 1.4; cam.y = plane.y + 0.6; cam.z = plane.z + fwdZ * 1.4;
+    cam.tx = plane.x + fwdX * 30; cam.ty = plane.y + Math.sin(plane.pitch) * 28; cam.tz = plane.z + fwdZ * 30;
+    return;
+  }
+
+  const groundAtCam = getTerrainHeight(targetCamX, targetCamZ);
+  targetCamY = Math.max(targetCamY, Math.max(0, groundAtCam) + 1.8);
+
+  // Ultra-smooth damped camera motion
+  const posSmooth = 1.0 - Math.exp(-(tourMode ? 3.2 : 5.5) * dt);
+  const lookSmooth = 1.0 - Math.exp(-(tourMode ? 4.2 : 7.5) * dt);
+  cam.x = lerp(cam.x, targetCamX, posSmooth);
+  cam.y = lerp(cam.y, targetCamY, posSmooth);
+  cam.z = lerp(cam.z, targetCamZ, posSmooth);
+  cam.tx = lerp(cam.tx, lookX, lookSmooth);
+  cam.ty = lerp(cam.ty, lookY, lookSmooth);
+  cam.tz = lerp(cam.tz, lookZ, lookSmooth);
+}
+
+function drawMesh(prog, mesh, model) {
+  gl.uniformMatrix4fv(prog.u.uModel, false, model);
+  if (prog.u.uNormalMat) gl.uniformMatrix4fv(prog.u.uNormalMat, false, model);
+  gl.bindVertexArray(mesh.vao);
+  gl.drawElements(gl.TRIANGLES, mesh.count, mesh.type, 0);
+}
+
+function renderScene(atmo, vMat, camPos, clipAboveZero, drawPlaneAndWater) {
+  gl.depthFunc(gl.LEQUAL);
+  gl.depthMask(false);
+  gl.disable(gl.CULL_FACE);
+  gl.useProgram(skyProg);
+  for (let i = 0; i < 16; i++) viewNoTransMat[i] = vMat[i];
+  viewNoTransMat[12] = viewNoTransMat[13] = viewNoTransMat[14] = 0;
+  gl.uniformMatrix4fv(skyProg.u.uProj, false, projMat);
+  gl.uniformMatrix4fv(skyProg.u.uViewNoTrans, false, viewNoTransMat);
+  gl.uniform3fv(skyProg.u.uSkyZenith, atmo.skyZenith);
+  gl.uniform3fv(skyProg.u.uSkyHorizon, atmo.skyHorizon);
+  gl.uniform3fv(skyProg.u.uSunDir, atmo.sunDir);
+  gl.uniform3fv(skyProg.u.uSunColor, atmo.sunColor);
+  gl.uniform1f(skyProg.u.uSunVis, atmo.sunVis);
+  gl.uniform3fv(skyProg.u.uMoonDir, atmo.moonDir);
+  gl.uniform1f(skyProg.u.uNightFactor, atmo.nightFactor);
+  gl.uniform1f(skyProg.u.uTime, elapsed);
+  gl.bindVertexArray(skyMesh.vao);
+  gl.drawElements(gl.TRIANGLES, skyMesh.count, skyMesh.type, 0);
+
+  gl.depthMask(true);
+  gl.depthFunc(gl.LESS);
+  gl.enable(gl.CULL_FACE);
+
+  gl.useProgram(meshProg);
+  gl.uniformMatrix4fv(meshProg.u.uProj, false, projMat);
+  gl.uniformMatrix4fv(meshProg.u.uView, false, vMat);
+  gl.uniform3fv(meshProg.u.uSunDir, atmo.sunDir);
+  gl.uniform3fv(meshProg.u.uSunColor, atmo.sunColor);
+  gl.uniform3fv(meshProg.u.uAmbientSky, atmo.ambSky);
+  gl.uniform3fv(meshProg.u.uAmbientGround, atmo.ambGround);
+  gl.uniform3fv(meshProg.u.uFogColor, atmo.fogColor);
+  gl.uniform1f(meshProg.u.uFogDensity, atmo.fogDensity);
+  gl.uniform3fv(meshProg.u.uCamPos, camPos);
+  gl.uniform1f(meshProg.u.uNightFactor, atmo.nightFactor);
+  gl.uniform1f(meshProg.u.uClipAboveZero, clipAboveZero);
+
+  Mat4.identity(modelMat);
+  gl.uniform1f(meshProg.u.uEmissiveBoost, 0.0);
+  drawMesh(meshProg, terrainMesh, modelMat);
+
+  gl.uniform1f(meshProg.u.uEmissiveBoost, atmo.nightFactor);
+  drawMesh(meshProg, landmarksMesh, modelMat);
+
+  for (const v of vehicles) {
+    const z = vipRoadZ(v.x) + (v.dir > 0 ? -1.8 : 1.8);
+    const dzdx = (vipRoadZ(v.x + 0.5) - vipRoadZ(v.x - 0.5));
+    const roadYaw = Math.atan2(v.dir, v.dir * dzdx);
+    Mat4.fromTRS(modelMat, v.x, 2.5, z, 0, roadYaw - Math.PI * 0.5, 0, 1, 1, 1);
+    drawMesh(meshProg, carMesh, modelMat);
+  }
+
+  gl.uniform1f(meshProg.u.uEmissiveBoost, 0.0);
+  for (const b of boats) {
+    const bob = Math.sin(elapsed * 2.0 + b.phase) * 0.08;
+    const tilt = Math.cos(elapsed * 1.7 + b.phase) * 0.04;
+    Mat4.fromTRS(modelMat, b.x, 0.05 + bob, b.z, tilt, b.angle, 0, 1, 1, 1);
+    drawMesh(meshProg, boatMesh, modelMat);
+  }
+
+  if (drawPlaneAndWater && plane.state !== "splashed") {
+    Mat4.fromTRS(modelMat, plane.x, plane.y, plane.z, plane.pitch, plane.yaw, plane.roll, 1.15, 1.15, 1.15);
+    gl.disable(gl.CULL_FACE);
+    drawMesh(meshProg, planeMesh, modelMat);
+    gl.enable(gl.CULL_FACE);
+  }
+  if (drawPlaneAndWater && splashParticles.length > 0) {
+    for (const p of splashParticles) {
+      Mat4.fromTRS(modelMat, p.x, p.y, p.z, 0, 0, 0, 1, 1, 1);
+      drawMesh(meshProg, dropletMesh, modelMat);
+    }
+  }
+
+  gl.useProgram(instProg);
+  gl.uniformMatrix4fv(instProg.u.uProj, false, projMat);
+  gl.uniformMatrix4fv(instProg.u.uView, false, vMat);
+  gl.uniform3fv(instProg.u.uSunDir, atmo.sunDir);
+  gl.uniform3fv(instProg.u.uSunColor, atmo.sunColor);
+  gl.uniform3fv(instProg.u.uAmbientSky, atmo.ambSky);
+  gl.uniform3fv(instProg.u.uAmbientGround, atmo.ambGround);
+  gl.uniform3fv(instProg.u.uFogColor, atmo.fogColor);
+  gl.uniform1f(instProg.u.uFogDensity, atmo.fogDensity);
+  gl.uniform3fv(instProg.u.uCamPos, camPos);
+  gl.uniform1f(instProg.u.uTimeOfDay, timeOfDay);
+  gl.uniform1f(instProg.u.uNightFactor, atmo.nightFactor);
+  gl.uniform1f(instProg.u.uClipAboveZero, clipAboveZero);
+
+  gl.uniform1f(instProg.u.uIsBuilding, 1.0);
+  gl.bindVertexArray(buildingsMesh.vao);
+  gl.drawElementsInstanced(gl.TRIANGLES, buildingsMesh.count, buildingsMesh.type, 0, buildingsMesh.instanceCount);
+
+  gl.uniform1f(instProg.u.uIsBuilding, 0.0);
+  gl.bindVertexArray(treesMesh.vao);
+  gl.drawElementsInstanced(gl.TRIANGLES, treesMesh.count, treesMesh.type, 0, treesMesh.instanceCount);
+
+  gl.bindVertexArray(lampsMesh.vao);
+  gl.drawElementsInstanced(gl.TRIANGLES, lampsMesh.count, lampsMesh.type, 0, lampsMesh.instanceCount);
+
+  if (drawPlaneAndWater) {
+    gl.useProgram(waterProg);
+    gl.uniformMatrix4fv(waterProg.u.uProj, false, projMat);
+    gl.uniformMatrix4fv(waterProg.u.uView, false, vMat);
+    gl.uniform1f(waterProg.u.uTime, elapsed);
+    gl.uniform3fv(waterProg.u.uCamPos, camPos);
+    gl.uniform3fv(waterProg.u.uSunDir, atmo.sunDir);
+    gl.uniform3fv(waterProg.u.uSunColor, atmo.sunColor);
+    gl.uniform3fv(waterProg.u.uMoonDir, atmo.moonDir);
+    gl.uniform1f(waterProg.u.uNightFactor, atmo.nightFactor);
+    gl.uniform3fv(waterProg.u.uWaterDeep, atmo.waterDeep);
+    gl.uniform3fv(waterProg.u.uWaterShallow, atmo.waterShallow);
+    gl.uniform3fv(waterProg.u.uFogColor, atmo.fogColor);
+    gl.uniform1f(waterProg.u.uFogDensity, atmo.fogDensity);
+    for (let i = 0; i < 6; i++) {
+      gl.uniform4fv(waterProg.u[`uWakeRings[${i}]`], wakeRings[i]);
+    }
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, reflectionTex);
+    gl.uniform1i(waterProg.u.uReflectionTex, 0);
+
+    gl.bindVertexArray(waterMesh.vao);
+    gl.drawElements(gl.TRIANGLES, waterMesh.count, waterMesh.type, 0);
+  }
+}
+
+function frame(now) {
+  const dt = Math.min((now - lastTime) * 0.001, 0.05);
+  lastTime = now;
+  elapsed += dt;
+
+  updatePhysics(dt);
+  updateCamera(dt);
+
+  const atmo = getAtmosphere(timeOfDay);
+  Mat4.perspective(projMat, 50 * Math.PI / 180, viewWidth / viewHeight, 0.5, 900);
+  gl.enable(gl.DEPTH_TEST);
+
+  // Pass 1: Planar Reflection
+  gl.bindFramebuffer(gl.FRAMEBUFFER, reflectionFBO);
+  gl.viewport(0, 0, reflWidth, reflHeight);
+  gl.clearColor(atmo.fogColor[0], atmo.fogColor[1], atmo.fogColor[2], 1.0);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  const reflCamPos = [cam.x, -cam.y, cam.z];
+  Mat4.lookAt(viewMat, reflCamPos, [cam.tx, -cam.ty, cam.tz], [0, 1, 0]);
+  gl.cullFace(gl.BACK);
+  renderScene(atmo, viewMat, reflCamPos, 1.0, false);
+
+  // Pass 2: Main View
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.viewport(0, 0, viewWidth, viewHeight);
+  gl.clearColor(atmo.fogColor[0], atmo.fogColor[1], atmo.fogColor[2], 1.0);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  const mainCamPos = [cam.x, cam.y, cam.z];
+  Mat4.lookAt(viewMat, mainCamPos, [cam.tx, cam.ty, cam.tz], [0, 1, 0]);
+  renderScene(atmo, viewMat, mainCamPos, 0.0, true);
+
+  requestAnimationFrame(frame);
+}
+
+resize();
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
